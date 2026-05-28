@@ -330,8 +330,8 @@ mod sql {
         ORDER BY market_id ASC
     "#;
 
-    pub const LIST_MARKETS_WITH_CONDITION_IDS: &str = r#"
-        SELECT
+    fn market_record_select_columns() -> &'static str {
+        r#"
             id,
             event_db_id,
             slug,
@@ -342,6 +342,7 @@ mod sql {
             market_type,
             outcome_count,
             outcomes,
+            market_metadata,
             end_time,
             sort_order,
             publication_status,
@@ -350,10 +351,32 @@ mod sql {
             oracle_address,
             created_at,
             updated_at
+        "#
+    }
+
+    pub fn list_markets_with_condition_ids() -> String {
+        format!(
+            r#"
+        SELECT
+            {}
         FROM markets
         WHERE condition_id IS NOT NULL
         ORDER BY end_time ASC, sort_order ASC, created_at ASC
-    "#;
+    "#,
+            market_record_select_columns()
+        )
+    }
+
+    pub fn list_markets_by_ids_prefix() -> String {
+        format!(
+            r#"
+        SELECT
+            {}
+        FROM markets
+        WHERE id IN ("#,
+            market_record_select_columns()
+        )
+    }
 
     pub const INSERT_USER_MARKET_TRADE: &str = r#"
         INSERT INTO user_market_trade_history (
@@ -674,30 +697,7 @@ pub async fn list_markets_by_ids(
         return Ok(Vec::new());
     }
 
-    let mut builder = QueryBuilder::<Postgres>::new(
-        r#"
-        SELECT
-            id,
-            event_db_id,
-            slug,
-            label,
-            question,
-            question_id,
-            condition_id,
-            market_type,
-            outcome_count,
-            outcomes,
-            end_time,
-            sort_order,
-            publication_status,
-            trading_status,
-            metadata_hash,
-            oracle_address,
-            created_at,
-            updated_at
-        FROM markets
-        WHERE id IN ("#,
-    );
+    let mut builder = QueryBuilder::<Postgres>::new(sql::list_markets_by_ids_prefix());
 
     let mut separated = builder.separated(", ");
     for market_id in market_ids {
@@ -778,7 +778,8 @@ pub async fn list_market_events_by_ids(
 pub async fn list_markets_with_condition_ids(
     pool: &DbPool,
 ) -> Result<Vec<MarketRecord>, AuthError> {
-    sqlx::query_as::<_, MarketRecord>(sql::LIST_MARKETS_WITH_CONDITION_IDS)
+    let sql = sql::list_markets_with_condition_ids();
+    sqlx::query_as::<_, MarketRecord>(&sql)
         .fetch_all(pool)
         .await
         .map_err(AuthError::from)
@@ -814,4 +815,15 @@ pub async fn list_user_trade_history_by_user_id(
         .fetch_all(pool)
         .await
         .map_err(AuthError::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sql;
+
+    #[test]
+    fn market_record_queries_include_market_metadata() {
+        assert!(sql::list_markets_with_condition_ids().contains("market_metadata"));
+        assert!(sql::list_markets_by_ids_prefix().contains("market_metadata"));
+    }
 }

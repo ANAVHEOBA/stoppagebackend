@@ -17,4 +17,5 @@ pub mod orderbook;
 pub mod public_feed_prewarm;
 pub mod rpc;
 pub mod trading;
+pub mod upload;
 pub mod xlayer;

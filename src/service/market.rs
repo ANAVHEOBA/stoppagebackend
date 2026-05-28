@@ -52,7 +52,7 @@ use crate::{
                 ProposeMarketResolutionRequest, PublicEventCardResponse, PublicMarketCardResponse,
                 RegisterNegRiskEventFieldsRequest, RegisterNegRiskEventRequest,
                 RelatedMarketsResponse, SearchMarketsQuery, SetMarketPricesRequest, TagsResponse,
-                UpdateMarketRequest, UpdateMarketResponse,
+                UpdateEventMatchupImagesResponse, UpdateMarketRequest, UpdateMarketResponse,
             },
         },
         order::{
@@ -63,6 +63,7 @@ use crate::{
     service::{
         auth::normalize_wallet_address,
         jwt::AuthenticatedUser,
+        upload::upload_admin_image_file,
         xlayer::{
             bootstrap_market_liquidity as bootstrap_market_liquidity_tx,
             dispute_resolution as dispute_resolution_tx, emergency_resolve_market,
@@ -92,6 +93,20 @@ const MAX_PRICE_HISTORY_SNAPSHOT_FETCH: i64 = 2_000;
 pub struct PublicMarketContext {
     pub market: MarketRecord,
     pub event: MarketEventRecord,
+}
+
+#[derive(Debug)]
+pub struct EventMatchupImageFileInput {
+    pub file_name: String,
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug)]
+pub struct UpdateEventMatchupImagesInput {
+    pub scope: Option<String>,
+    pub home: Option<EventMatchupImageFileInput>,
+    pub away: Option<EventMatchupImageFileInput>,
 }
 
 struct NormalizedMarketSearchQuery {
@@ -1240,6 +1255,80 @@ pub async fn update_event_matchup(
     ))
 }
 
+pub async fn update_event_matchup_images(
+    state: &AppState,
+    authenticated_user: AuthenticatedUser,
+    event_id: Uuid,
+    payload: UpdateEventMatchupImagesInput,
+) -> Result<UpdateEventMatchupImagesResponse, AuthError> {
+    let event = crud::get_market_event_by_id(&state.db, event_id)
+        .await?
+        .ok_or_else(|| AuthError::not_found("event not found"))?;
+    let mut matchup = event
+        .matchup
+        .clone()
+        .ok_or_else(|| AuthError::bad_request("event does not have matchup metadata"))?;
+
+    if payload.home.is_none() && payload.away.is_none() {
+        return Err(AuthError::bad_request(
+            "at least one of home_file or away_file must be provided",
+        ));
+    }
+
+    let default_scope = format!("{}-matchup-images", event.slug);
+    let scope = payload.scope.as_deref().unwrap_or(default_scope.as_str());
+    let home_upload = if let Some(file) = payload.home {
+        Some(
+            upload_admin_image_file(
+                state,
+                authenticated_user.clone(),
+                Some(scope),
+                &file.file_name,
+                &file.content_type,
+                file.bytes,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+    let away_upload = if let Some(file) = payload.away {
+        Some(
+            upload_admin_image_file(
+                state,
+                authenticated_user,
+                Some(scope),
+                &file.file_name,
+                &file.content_type,
+                file.bytes,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    apply_matchup_image_urls(
+        &mut matchup,
+        home_upload
+            .as_ref()
+            .map(|upload| upload.asset.gateway_url.clone()),
+        away_upload
+            .as_ref()
+            .map(|upload| upload.asset.gateway_url.clone()),
+    );
+
+    let event = crud::update_market_event_matchup(&state.db, event_id, &matchup).await?;
+    let markets_count = crud::count_markets_for_event(&state.db, event_id).await?;
+
+    Ok(UpdateEventMatchupImagesResponse::from_records(
+        &event,
+        markets_count,
+        home_upload.map(|upload| upload.asset),
+        away_upload.map(|upload| upload.asset),
+    ))
+}
+
 pub async fn create_market(
     state: &AppState,
     authenticated_user: AuthenticatedUser,
@@ -1738,7 +1827,9 @@ pub async fn publish_existing_event(
         .await?
         .ok_or_else(|| AuthError::not_found("event not found"))?;
 
-    let published_event = if event.publication_status == PUBLICATION_STATUS_PUBLISHED {
+    let published_event = if event.publication_status == PUBLICATION_STATUS_PUBLISHED
+        && event.published_tx_hash.is_some()
+    {
         event
     } else {
         let tx = publish_event_tx(
@@ -1788,7 +1879,9 @@ pub async fn publish_existing_event_markets(
     for market in markets {
         let market = ensure_market_metadata_hash(state, market).await?;
 
-        if market.publication_status == PUBLICATION_STATUS_PUBLISHED {
+        if market.publication_status == PUBLICATION_STATUS_PUBLISHED
+            && market.condition_id.is_some()
+        {
             published_markets.push(market);
             continue;
         }
@@ -2986,7 +3079,10 @@ async fn build_market_liquidity_response(
                     .first()
                     .cloned()
                     .unwrap_or_else(|| "Yes".to_owned()),
-                available: liquidity.yes_available,
+                available: format_on_chain_amount_display(
+                    &liquidity.yes_available,
+                    "yes_available",
+                )?,
             },
             MarketLiquidityOutcomeResponse {
                 outcome_index: 1,
@@ -2995,15 +3091,33 @@ async fn build_market_liquidity_response(
                     .get(1)
                     .cloned()
                     .unwrap_or_else(|| "No".to_owned()),
-                available: liquidity.no_available,
+                available: format_on_chain_amount_display(
+                    &liquidity.no_available,
+                    "no_available",
+                )?,
             },
         ],
         PoolLiquidityResponse {
-            idle_yes_total: liquidity.idle_yes_total,
-            idle_no_total: liquidity.idle_no_total,
-            posted_yes_total: liquidity.posted_yes_total,
-            posted_no_total: liquidity.posted_no_total,
-            claimable_collateral_total: liquidity.claimable_collateral_total,
+            idle_yes_total: format_on_chain_amount_display(
+                &liquidity.idle_yes_total,
+                "idle_yes_total",
+            )?,
+            idle_no_total: format_on_chain_amount_display(
+                &liquidity.idle_no_total,
+                "idle_no_total",
+            )?,
+            posted_yes_total: format_on_chain_amount_display(
+                &liquidity.posted_yes_total,
+                "posted_yes_total",
+            )?,
+            posted_no_total: format_on_chain_amount_display(
+                &liquidity.posted_no_total,
+                "posted_no_total",
+            )?,
+            claimable_collateral_total: format_on_chain_amount_display(
+                &liquidity.claimable_collateral_total,
+                "claimable_collateral_total",
+            )?,
         },
     ))
 }
@@ -3953,6 +4067,11 @@ fn parse_u256_decimal(raw: &str, field_name: &str) -> Result<U256, AuthError> {
     })
 }
 
+fn format_on_chain_amount_display(raw: &str, field_name: &str) -> Result<String, AuthError> {
+    let value = parse_u256_decimal(raw, field_name)?;
+    Ok(format_decimal_str(&value.to_string(), USDC_DECIMALS))
+}
+
 fn format_usd_cents(value: i64) -> String {
     let whole = value / 100;
     let fractional = value.rem_euclid(100);
@@ -4117,14 +4236,7 @@ fn normalize_u256_decimal(
     field_name: &str,
     allow_zero: bool,
 ) -> Result<String, AuthError> {
-    let value = raw.trim();
-    if value.is_empty() {
-        return Err(AuthError::bad_request(format!("{field_name} is required")));
-    }
-
-    let parsed = U256::from_dec_str(value).map_err(|_| {
-        AuthError::bad_request(format!("{field_name} must be a base-10 integer string"))
-    })?;
+    let parsed = parse_display_decimal_to_u256(raw, field_name)?;
 
     if parsed.is_zero() && !allow_zero {
         return Err(AuthError::bad_request(format!(
@@ -4133,6 +4245,75 @@ fn normalize_u256_decimal(
     }
 
     Ok(parsed.to_string())
+}
+
+fn parse_display_decimal_to_u256(raw: &str, field_name: &str) -> Result<U256, AuthError> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Err(AuthError::bad_request(format!("{field_name} is required")));
+    }
+
+    if value.starts_with('-') {
+        return Err(AuthError::bad_request(format!(
+            "{field_name} must be zero or greater"
+        )));
+    }
+
+    let (whole_part, fractional_part) = match value.split_once('.') {
+        Some((whole, fractional)) => (whole, fractional),
+        None => (value, ""),
+    };
+
+    if whole_part.is_empty() && fractional_part.is_empty() {
+        return Err(AuthError::bad_request(format!("{field_name} is required")));
+    }
+
+    if !whole_part.is_empty() && !whole_part.chars().all(|value| value.is_ascii_digit()) {
+        return Err(AuthError::bad_request(format!(
+            "{field_name} must be a base-10 USDC amount with up to 6 decimal places"
+        )));
+    }
+
+    if !fractional_part.chars().all(|value| value.is_ascii_digit()) {
+        return Err(AuthError::bad_request(format!(
+            "{field_name} must be a base-10 USDC amount with up to 6 decimal places"
+        )));
+    }
+
+    if fractional_part.len() > USDC_DECIMALS {
+        return Err(AuthError::bad_request(format!(
+            "{field_name} must use at most {USDC_DECIMALS} decimal places"
+        )));
+    }
+
+    let whole = if whole_part.is_empty() {
+        U256::zero()
+    } else {
+        U256::from_dec_str(whole_part).map_err(|_| {
+            AuthError::bad_request(format!(
+                "{field_name} must be a base-10 USDC amount with up to 6 decimal places"
+            ))
+        })?
+    };
+    let scale = U256::exp10(USDC_DECIMALS);
+    let whole_scaled = whole.checked_mul(scale).ok_or_else(|| {
+        AuthError::bad_request(format!("{field_name} exceeds the supported amount range"))
+    })?;
+
+    let fractional_scaled = if fractional_part.is_empty() {
+        U256::zero()
+    } else {
+        let padded = format!("{fractional_part:0<width$}", width = USDC_DECIMALS);
+        U256::from_dec_str(&padded).map_err(|_| {
+            AuthError::bad_request(format!(
+                "{field_name} must be a base-10 USDC amount with up to 6 decimal places"
+            ))
+        })?
+    };
+
+    whole_scaled.checked_add(fractional_scaled).ok_or_else(|| {
+        AuthError::bad_request(format!("{field_name} exceeds the supported amount range"))
+    })
 }
 
 fn map_admin_chain_error(action: &'static str, error: anyhow::Error) -> AuthError {
@@ -4428,6 +4609,20 @@ fn normalize_event_match_participant(
     })
 }
 
+fn apply_matchup_image_urls(
+    matchup: &mut MarketEventMatchupRecord,
+    home_image_url: Option<String>,
+    away_image_url: Option<String>,
+) {
+    if let Some(home_image_url) = home_image_url {
+        matchup.home.image_url = Some(home_image_url);
+    }
+
+    if let Some(away_image_url) = away_image_url {
+        matchup.away.image_url = Some(away_image_url);
+    }
+}
+
 fn normalize_match_sport_slug(raw: &str) -> Result<String, AuthError> {
     let normalized = normalize_slug(raw, "matchup sport_slug")?;
 
@@ -4667,9 +4862,11 @@ fn derive_bytes32_id(namespace: &str, value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        MarketEventRecord, build_match_event_markets, build_price_ladder_markets,
-        derive_bytes32_id, match_market_template_definitions, normalize_event_matchup,
-        normalize_market_search_query, normalize_slug, tokenize_market_search_query,
+        MarketEventRecord, apply_matchup_image_urls, build_match_event_markets,
+        build_price_ladder_markets, derive_bytes32_id, format_on_chain_amount_display,
+        match_market_template_definitions, normalize_event_matchup,
+        normalize_market_search_query, normalize_slug, normalize_u256_decimal,
+        tokenize_market_search_query,
     };
     use crate::module::market::schema::{
         CreateMatchEventMarketsRequest, CreateMatchMarketTemplateSelectionRequest,
@@ -4728,6 +4925,34 @@ mod tests {
     #[test]
     fn rejects_market_search_query_without_terms() {
         assert!(normalize_market_search_query(Some(" % _ - ")).is_err());
+    }
+
+    #[test]
+    fn normalizes_display_usdc_amounts_to_raw_units() {
+        assert_eq!(
+            normalize_u256_decimal("6000000", "inventory_usdc_amount", false).unwrap(),
+            "6000000000000"
+        );
+        assert_eq!(
+            normalize_u256_decimal("0.4428", "inventory_usdc_amount", false).unwrap(),
+            "442800"
+        );
+        assert_eq!(
+            normalize_u256_decimal("6", "inventory_usdc_amount", false).unwrap(),
+            "6000000"
+        );
+    }
+
+    #[test]
+    fn formats_on_chain_amounts_for_public_liquidity_display() {
+        assert_eq!(
+            format_on_chain_amount_display("6000000", "yes_available").unwrap(),
+            "6"
+        );
+        assert_eq!(
+            format_on_chain_amount_display("6000000000000", "posted_yes_total").unwrap(),
+            "6000000"
+        );
     }
 
     #[test]
@@ -4820,6 +5045,47 @@ mod tests {
         assert_eq!(matchup.sport_slug, "soccer");
         assert_eq!(matchup.home.code.as_deref(), Some("aus"));
         assert_eq!(matchup.away.code.as_deref(), Some("tur"));
+    }
+
+    #[test]
+    fn applies_matchup_image_urls_without_overwriting_untouched_side() {
+        let mut matchup = normalize_event_matchup(&EventMatchupRequest {
+            sport_slug: "soccer".to_owned(),
+            competition_name: Some("Friendly".to_owned()),
+            round_name: None,
+            fixture_id: None,
+            status: "scheduled".to_owned(),
+            home: EventMatchParticipantRequest {
+                name: "Australia".to_owned(),
+                short_name: Some("Australia".to_owned()),
+                code: Some("aus".to_owned()),
+                image_url: Some("https://old.example/home.png".to_owned()),
+                score: Some(0),
+            },
+            away: EventMatchParticipantRequest {
+                name: "Turkiye".to_owned(),
+                short_name: Some("Turkiye".to_owned()),
+                code: Some("tur".to_owned()),
+                image_url: Some("https://old.example/away.png".to_owned()),
+                score: Some(0),
+            },
+        })
+        .unwrap();
+
+        apply_matchup_image_urls(
+            &mut matchup,
+            Some("https://new.example/home.png".to_owned()),
+            None,
+        );
+
+        assert_eq!(
+            matchup.home.image_url.as_deref(),
+            Some("https://new.example/home.png")
+        );
+        assert_eq!(
+            matchup.away.image_url.as_deref(),
+            Some("https://old.example/away.png")
+        );
     }
 
     #[test]

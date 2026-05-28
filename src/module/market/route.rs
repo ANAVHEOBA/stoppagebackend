@@ -20,7 +20,7 @@ use crate::{
         markets_index, markets_search, pause_market_draft, propose_market_resolution_draft,
         publish_event_markets_batch, publish_event_shell, register_event_neg_risk_draft,
         set_market_prices_draft, tags_index, unpause_market_draft, update_event_matchup_draft,
-        update_market_draft,
+        update_event_matchup_images_draft, update_market_draft,
     },
     module::market::trade_controller::{market_buy, market_merge, market_sell, market_split},
 };
@@ -101,6 +101,10 @@ pub fn admin_router() -> Router<AppState> {
         .route(
             "/events/{event_id}/matchup",
             patch(update_event_matchup_draft),
+        )
+        .route(
+            "/events/{event_id}/matchup/images",
+            patch(update_event_matchup_images_draft),
         )
         .route("/events/{event_id}/publish", post(publish_event_shell))
         .route("/events/{event_id}/markets", get(admin_event_markets))

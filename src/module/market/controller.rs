@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Extension, Path, Query, State},
+    extract::{Extension, Multipart, Path, Query, State},
     response::Response,
 };
 use serde_json::json;
@@ -24,26 +24,28 @@ use crate::{
             MarketResolutionWorkflowResponse, MarketTradesResponse, MarketTradingStatusResponse,
             MarketsHomeQuery, MatchMarketCatalogResponse, NegRiskRegistrationResponse,
             ProposeMarketResolutionRequest, RegisterNegRiskEventRequest, SearchMarketsQuery,
-            SetMarketPricesRequest, UpdateEventMatchupRequest, UpdateMarketRequest,
-            UpdateMarketResponse,
+            SetMarketPricesRequest, UpdateEventMatchupImagesResponse, UpdateEventMatchupRequest,
+            UpdateMarketRequest, UpdateMarketResponse,
         },
     },
     service::{
         cache::{self, HOT_FEED_TTL_SECS, LONG_TTL_SECS, SHORT_TTL_SECS, STANDARD_TTL_SECS},
         jwt::AuthenticatedUser,
         market::{
-            admin_get_event_by_id, admin_get_event_markets, admin_list_events,
-            bootstrap_event_liquidity, bootstrap_market_liquidity, create_event,
-            create_event_market_ladder, create_event_markets, create_market,
-            create_match_event_bundle, dispute_market_resolution, emergency_market_resolution,
-            finalize_market_resolution, get_category_by_slug, get_event_by_id, get_event_markets,
-            get_market_activity, get_market_by_condition_id, get_market_by_id, get_market_by_slug,
-            get_market_liquidity, get_market_orderbook, get_market_outcomes,
-            get_market_price_history, get_market_quote, get_market_resolution, get_market_trades,
-            get_markets_home, get_match_market_catalog, get_related_markets, list_categories,
-            list_events, list_markets, list_tags, pause_market, propose_market_resolution,
-            publish_existing_event, publish_existing_event_markets, register_event_neg_risk,
-            search_markets, set_market_prices, unpause_market, update_event_matchup, update_market,
+            EventMatchupImageFileInput, UpdateEventMatchupImagesInput, admin_get_event_by_id,
+            admin_get_event_markets, admin_list_events, bootstrap_event_liquidity,
+            bootstrap_market_liquidity, create_event, create_event_market_ladder,
+            create_event_markets, create_market, create_match_event_bundle,
+            dispute_market_resolution, emergency_market_resolution, finalize_market_resolution,
+            get_category_by_slug, get_event_by_id, get_event_markets, get_market_activity,
+            get_market_by_condition_id, get_market_by_id, get_market_by_slug, get_market_liquidity,
+            get_market_orderbook, get_market_outcomes, get_market_price_history, get_market_quote,
+            get_market_resolution, get_market_trades, get_markets_home, get_match_market_catalog,
+            get_related_markets, list_categories, list_events, list_markets, list_tags,
+            pause_market, propose_market_resolution, publish_existing_event,
+            publish_existing_event_markets, register_event_neg_risk, search_markets,
+            set_market_prices, unpause_market, update_event_matchup, update_event_matchup_images,
+            update_market,
         },
         market_auto_create::configure_market_auto_create_series,
         market_auto_resolution::configure_market_auto_resolve_coinbase,
@@ -507,6 +509,19 @@ pub async fn update_event_matchup_draft(
     ))
 }
 
+pub async fn update_event_matchup_images_draft(
+    State(state): State<AppState>,
+    Extension(authenticated_user): Extension<AuthenticatedUser>,
+    Path(event_id): Path<Uuid>,
+    multipart: Multipart,
+) -> Result<Json<UpdateEventMatchupImagesResponse>, AuthError> {
+    let payload = parse_matchup_image_upload(multipart).await?;
+
+    Ok(Json(
+        update_event_matchup_images(&state, authenticated_user, event_id, payload).await?,
+    ))
+}
+
 pub async fn create_event_market_ladder_draft(
     State(state): State<AppState>,
     Path(event_id): Path<Uuid>,
@@ -561,6 +576,93 @@ pub async fn configure_market_auto_resolve_coinbase_draft(
     Ok(Json(
         configure_market_auto_resolve_coinbase(&state, market_id, payload).await?,
     ))
+}
+
+async fn parse_matchup_image_upload(
+    mut multipart: Multipart,
+) -> Result<UpdateEventMatchupImagesInput, AuthError> {
+    let mut scope: Option<String> = None;
+    let mut home: Option<EventMatchupImageFileInput> = None;
+    let mut away: Option<EventMatchupImageFileInput> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|error| AuthError::bad_request(format!("invalid multipart body: {error}")))?
+    {
+        let field_name = field.name().unwrap_or_default().to_owned();
+
+        match field_name.as_str() {
+            "scope" | "folder" => {
+                let raw_scope = field.text().await.map_err(|error| {
+                    AuthError::bad_request(format!("invalid scope field: {error}"))
+                })?;
+
+                let trimmed = raw_scope.trim();
+                if !trimmed.is_empty() {
+                    scope = Some(trimmed.to_owned());
+                }
+            }
+            "home_file" | "home_image" | "home" => {
+                if home.is_some() {
+                    return Err(AuthError::bad_request(
+                        "home image can only be uploaded once per request",
+                    ));
+                }
+
+                home = Some(read_matchup_image_field(field_name.as_str(), field).await?);
+            }
+            "away_file" | "away_image" | "away" => {
+                if away.is_some() {
+                    return Err(AuthError::bad_request(
+                        "away image can only be uploaded once per request",
+                    ));
+                }
+
+                away = Some(read_matchup_image_field(field_name.as_str(), field).await?);
+            }
+            _ => {}
+        }
+    }
+
+    Ok(UpdateEventMatchupImagesInput { scope, home, away })
+}
+
+async fn read_matchup_image_field(
+    field_name: &str,
+    field: axum::extract::multipart::Field<'_>,
+) -> Result<EventMatchupImageFileInput, AuthError> {
+    let content_type = field
+        .content_type()
+        .map(str::to_owned)
+        .ok_or_else(|| AuthError::bad_request(format!("{field_name} content type is required")))?;
+    let file_name = field.file_name().map(str::to_owned).unwrap_or_else(|| {
+        let extension = default_matchup_image_extension(&content_type);
+        format!("{field_name}.{extension}")
+    });
+    let bytes = field
+        .bytes()
+        .await
+        .map_err(|error| AuthError::bad_request(format!("invalid {field_name} payload: {error}")))?
+        .to_vec();
+
+    Ok(EventMatchupImageFileInput {
+        file_name,
+        content_type,
+        bytes,
+    })
+}
+
+fn default_matchup_image_extension(content_type: &str) -> &'static str {
+    match content_type {
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "image/webp" => "webp",
+        "image/gif" => "gif",
+        "image/svg+xml" => "svg",
+        "image/avif" => "avif",
+        _ => "bin",
+    }
 }
 
 pub async fn bootstrap_market_liquidity_draft(

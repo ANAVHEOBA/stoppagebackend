@@ -2106,6 +2106,12 @@ pub async fn list_public_event_summaries(
     pool: &DbPool,
     filters: PublicEventListFilters<'_>,
 ) -> Result<Vec<PublicEventSummaryRecord>, AuthError> {
+    let market_count_expression = if filters.public_only {
+        "COUNT(CASE WHEN m.publication_status = 'published' THEN 1 END)::BIGINT AS market_count"
+    } else {
+        "COUNT(m.id)::BIGINT AS market_count"
+    };
+
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"
         SELECT
@@ -2125,11 +2131,15 @@ pub async fn list_public_event_summaries(
             e.starts_at,
             e.sort_at,
             e.created_at,
-            COUNT(m.id)::BIGINT AS market_count
+        "#,
+    );
+
+    builder.push(market_count_expression);
+    builder.push(
+        r#"
         FROM market_events e
         LEFT JOIN markets m
             ON m.event_db_id = e.id
-            AND m.publication_status = 'published'
         WHERE
             1 = 1
         "#,

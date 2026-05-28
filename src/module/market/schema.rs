@@ -2,11 +2,15 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
-use crate::module::market::model::{
-    CategorySummaryRecord, MarketAutoCreateSeriesRecord, MarketAutoResolutionConfigRecord,
-    MarketEventMatchParticipantRecord, MarketEventMatchupRecord, MarketEventNegRiskConfigRecord,
-    MarketEventRecord, MarketMetadataRecord, MarketRecord, MarketResolutionRecord,
-    PublicEventSummaryRecord, PublicMarketSummaryRecord, TagSummaryRecord,
+use crate::module::{
+    admin::schema::AdminImageAssetResponse,
+    market::model::{
+        CategorySummaryRecord, MarketAutoCreateSeriesRecord, MarketAutoResolutionConfigRecord,
+        MarketEventMatchParticipantRecord, MarketEventMatchupRecord,
+        MarketEventNegRiskConfigRecord, MarketEventRecord, MarketMetadataRecord, MarketRecord,
+        MarketResolutionRecord, PublicEventSummaryRecord, PublicMarketSummaryRecord,
+        TagSummaryRecord,
+    },
 };
 
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
@@ -120,6 +124,20 @@ pub struct UpdateMarketRequest {
 #[derive(Debug, Deserialize)]
 pub struct UpdateEventMatchupRequest {
     pub matchup: EventMatchupRequest,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UpdateEventMatchupImagesResponse {
+    pub event: EventResponse,
+    pub on_chain: EventOnChainResponse,
+    pub markets_count: i64,
+    pub uploads: EventMatchupImageUploadsResponse,
+}
+
+#[derive(Debug, Serialize, Default)]
+pub struct EventMatchupImageUploadsResponse {
+    pub home: Option<AdminImageAssetResponse>,
+    pub away: Option<AdminImageAssetResponse>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1542,6 +1560,25 @@ impl AdminEventDetailResponse {
             event: EventResponse::from(event),
             on_chain: EventOnChainResponse::from(event),
             markets_count,
+        }
+    }
+}
+
+impl UpdateEventMatchupImagesResponse {
+    pub fn from_records(
+        event: &MarketEventRecord,
+        markets_count: i64,
+        home_upload: Option<AdminImageAssetResponse>,
+        away_upload: Option<AdminImageAssetResponse>,
+    ) -> Self {
+        Self {
+            event: EventResponse::from(event),
+            on_chain: EventOnChainResponse::from(event),
+            markets_count,
+            uploads: EventMatchupImageUploadsResponse {
+                home: home_upload,
+                away: away_upload,
+            },
         }
     }
 }
