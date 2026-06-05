@@ -1,0 +1,255 @@
+{
+  "source": {
+    "name": "Goldman Sachs Global Investment Research - The World Cup and Economics",
+    "url": "https://static.poder360.com.br/2026/05/The-World-Cup-and-Economics_-World-Cup-2026_-Predictions-Probabilities-and-Paths-to-Victory.pdf",
+    "published_at": "2026-05-29",
+    "verified_at": "2026-06-01",
+    "notes": "Exhibit 7 model-implied advancement probabilities are used to order named contenders and populate market context. FIFA's official results remain the sole resolution source."
+  },
+  "shared_asset": {
+    "relative_path": "stopggaeimage/images.jpeg",
+    "scope": "world-cup-2026-futures"
+  },
+  "generation": {
+    "category_slug": "sports",
+    "subcategory_slug": "soccer",
+    "other_outcome_label": "Any Other Nation",
+    "include_outright_winner": true,
+    "include_third_place_match": true,
+    "knockout_match_numbers": [
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104
+    ],
+    "base_tag_slugs": [
+      "world-cup-2026",
+      "futures",
+      "soccer",
+      "multi-outcome"
+    ],
+    "resolution_sources": [
+      "https://www.fifa.com/en/tournaments/mens/worldcup/canadamexicousa2026/scores-fixtures",
+      "https://www.fifa.com/en/tournaments/mens/worldcup/canadamexicousa2026"
+    ]
+  },
+  "contenders": [
+    {
+      "name": "Spain",
+      "slug": "spain",
+      "round_of_32_pct": 99.1,
+      "round_of_16_pct": 80.6,
+      "quarterfinal_pct": 65.1,
+      "semifinal_pct": 55.3,
+      "final_pct": 37.5,
+      "winner_pct": 25.7
+    },
+    {
+      "name": "France",
+      "slug": "france",
+      "round_of_32_pct": 96.2,
+      "round_of_16_pct": 82.4,
+      "quarterfinal_pct": 61.9,
+      "semifinal_pct": 47.0,
+      "final_pct": 28.9,
+      "winner_pct": 18.9
+    },
+    {
+      "name": "Argentina",
+      "slug": "argentina",
+      "round_of_32_pct": 96.5,
+      "round_of_16_pct": 70.0,
+      "quarterfinal_pct": 57.3,
+      "semifinal_pct": 42.4,
+      "final_pct": 27.1,
+      "winner_pct": 14.3
+    },
+    {
+      "name": "Brazil",
+      "slug": "brazil",
+      "round_of_32_pct": 96.1,
+      "round_of_16_pct": 66.9,
+      "quarterfinal_pct": 45.3,
+      "semifinal_pct": 28.4,
+      "final_pct": 15.9,
+      "winner_pct": 7.6
+    },
+    {
+      "name": "Netherlands",
+      "slug": "netherlands",
+      "round_of_32_pct": 94.3,
+      "round_of_16_pct": 61.6,
+      "quarterfinal_pct": 45.9,
+      "semifinal_pct": 22.7,
+      "final_pct": 11.0,
+      "winner_pct": 5.2
+    },
+    {
+      "name": "England",
+      "slug": "england",
+      "round_of_32_pct": 94.1,
+      "round_of_16_pct": 65.9,
+      "quarterfinal_pct": 37.7,
+      "semifinal_pct": 22.2,
+      "final_pct": 11.5,
+      "winner_pct": 5.0
+    },
+    {
+      "name": "Portugal",
+      "slug": "portugal",
+      "round_of_32_pct": 90.2,
+      "round_of_16_pct": 61.4,
+      "quarterfinal_pct": 37.9,
+      "semifinal_pct": 21.0,
+      "final_pct": 11.0,
+      "winner_pct": 4.8
+    },
+    {
+      "name": "Germany",
+      "slug": "germany",
+      "round_of_32_pct": 95.0,
+      "round_of_16_pct": 67.0,
+      "quarterfinal_pct": 32.1,
+      "semifinal_pct": 19.9,
+      "final_pct": 9.5,
+      "winner_pct": 4.5
+    },
+    {
+      "name": "Colombia",
+      "slug": "colombia",
+      "round_of_32_pct": 87.4,
+      "round_of_16_pct": 51.5,
+      "quarterfinal_pct": 26.7,
+      "semifinal_pct": 13.2,
+      "final_pct": 5.9,
+      "winner_pct": 2.2
+    },
+    {
+      "name": "Croatia",
+      "slug": "croatia",
+      "round_of_32_pct": 87.4,
+      "round_of_16_pct": 49.1,
+      "quarterfinal_pct": 22.5,
+      "semifinal_pct": 11.3,
+      "final_pct": 4.9,
+      "winner_pct": 1.7
+    },
+    {
+      "name": "Norway",
+      "slug": "norway",
+      "round_of_32_pct": 78.0,
+      "round_of_16_pct": 47.4,
+      "quarterfinal_pct": 23.7,
+      "semifinal_pct": 11.8,
+      "final_pct": 4.8,
+      "winner_pct": 1.6
+    },
+    {
+      "name": "Mexico",
+      "slug": "mexico",
+      "round_of_32_pct": 95.6,
+      "round_of_16_pct": 68.0,
+      "quarterfinal_pct": 33.3,
+      "semifinal_pct": 10.2,
+      "final_pct": 3.4,
+      "winner_pct": 0.8
+    },
+    {
+      "name": "Senegal",
+      "slug": "senegal",
+      "round_of_32_pct": 70.4,
+      "round_of_16_pct": 37.5,
+      "quarterfinal_pct": 16.8,
+      "semifinal_pct": 7.3,
+      "final_pct": 2.6,
+      "winner_pct": 0.8
+    },
+    {
+      "name": "Ecuador",
+      "slug": "ecuador",
+      "round_of_32_pct": 84.6,
+      "round_of_16_pct": 42.1,
+      "quarterfinal_pct": 15.3,
+      "semifinal_pct": 6.8,
+      "final_pct": 2.3,
+      "winner_pct": 0.8
+    },
+    {
+      "name": "Belgium",
+      "slug": "belgium",
+      "round_of_32_pct": 86.3,
+      "round_of_16_pct": 51.6,
+      "quarterfinal_pct": 23.9,
+      "semifinal_pct": 6.8,
+      "final_pct": 2.3,
+      "winner_pct": 0.7
+    },
+    {
+      "name": "Switzerland",
+      "slug": "switzerland",
+      "round_of_32_pct": 88.9,
+      "round_of_16_pct": 54.2,
+      "quarterfinal_pct": 21.8,
+      "semifinal_pct": 6.7,
+      "final_pct": 2.2,
+      "winner_pct": 0.7
+    },
+    {
+      "name": "Türkiye",
+      "source_name": "Turkiye",
+      "slug": "turkiye",
+      "round_of_32_pct": 77.3,
+      "round_of_16_pct": 45.9,
+      "quarterfinal_pct": 21.8,
+      "semifinal_pct": 6.8,
+      "final_pct": 2.2,
+      "winner_pct": 0.6
+    },
+    {
+      "name": "Japan",
+      "slug": "japan",
+      "round_of_32_pct": 78.9,
+      "round_of_16_pct": 30.7,
+      "quarterfinal_pct": 16.0,
+      "semifinal_pct": 5.6,
+      "final_pct": 1.8,
+      "winner_pct": 0.5
+    },
+    {
+      "name": "United States",
+      "slug": "united-states",
+      "round_of_32_pct": 69.5,
+      "round_of_16_pct": 38.9,
+      "quarterfinal_pct": 17.1,
+      "semifinal_pct": 5.4,
+      "final_pct": 1.7,
+      "winner_pct": 0.5
+    },
+    {
+      "name": "Uruguay",
+      "slug": "uruguay",
+      "round_of_32_pct": 79.9,
+      "round_of_16_pct": 26.5,
+      "quarterfinal_pct": 12.9,
+      "semifinal_pct": 5.3,
+      "final_pct": 1.7,
+      "winner_pct": 0.4
+    }
+  ]
+}
